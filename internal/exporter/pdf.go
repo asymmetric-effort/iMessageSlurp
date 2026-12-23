@@ -32,6 +32,11 @@ type PDFGenerator interface {
 }
 
 // Exporter generates forensic PDF exports.
+// ProgressFunc is called during export with the current message index
+// and total count. Implementations should write to stderr.
+type ProgressFunc func(current, total int)
+
+// Exporter generates forensic PDF exports.
 type Exporter struct {
 	formatter      *Formatter
 	attachReader   *attachment.Reader
@@ -41,6 +46,7 @@ type Exporter struct {
 	fontBoldData   []byte
 	fontMonoData   []byte
 	attachWarnings []string
+	progressFn     ProgressFunc
 }
 
 // NewExporter creates a new PDF exporter.
@@ -55,6 +61,11 @@ func NewExporter(formatter *Formatter, attachReader *attachment.Reader, version,
 		fontBoldData: fontBoldData,
 		fontMonoData: fontMonoData,
 	}
+}
+
+// SetProgressFunc sets a callback invoked per message during export.
+func (e *Exporter) SetProgressFunc(fn ProgressFunc) {
+	e.progressFn = fn
 }
 
 // AttachmentWarnings returns warnings accumulated during the last Generate call.
@@ -209,8 +220,12 @@ func (e *Exporter) writeCoverPage(p *pdfCtx, contact string, messages []db.Expor
 
 func (e *Exporter) writeMessages(p *pdfCtx, messages []db.ExportMessage, manifest *forensic.ExportManifest) {
 	p.addPage()
+	total := len(messages)
 
-	for _, msg := range messages {
+	for i, msg := range messages {
+		if e.progressFn != nil {
+			e.progressFn(i+1, total)
+		}
 		neededHeight := e.estimateMessageHeight(msg)
 		p.checkPageBreak(neededHeight)
 

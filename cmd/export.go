@@ -82,6 +82,13 @@ func runExport(cmd *cobra.Command, args []string) error {
 	exp := exporter.NewExporter(formatter, attachReader, version, commitHash,
 		exporter.FontRegular, exporter.FontBold, exporter.FontMono)
 
+	exp.SetProgressFunc(func(current, total int) {
+		fmt.Fprintf(os.Stderr, "\r  Processing message %d / %d", current, total)
+		if current == total {
+			fmt.Fprintln(os.Stderr)
+		}
+	})
+
 	if allFlag {
 		return exportAll(reader, exp)
 	}
