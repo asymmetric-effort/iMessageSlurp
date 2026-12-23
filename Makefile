@@ -1,4 +1,4 @@
-.PHONY: all clean lint test build e2e coverage-html
+.PHONY: all clean lint test build e2e coverage-html setup
 
 VERSION := $(shell cat VERSION 2>/dev/null || echo "0.0.0")
 COMMIT  := $(shell git rev-parse --short HEAD 2>/dev/null || echo "unknown")
@@ -36,3 +36,7 @@ e2e:
 
 coverage-html:
 	go tool cover -html=coverage.out -o coverage.html
+
+setup:
+	git config core.hooksPath .githooks
+	@echo "Git hooks configured to use .githooks/"

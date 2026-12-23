@@ -18,6 +18,7 @@
 | `make build` | Build `darwin/arm64` binary to `build/darwin,arm64/` |
 | `make e2e` | Run end-to-end tests (builds binary, tests CLI against mock DB) |
 | `make coverage-html` | Generate HTML coverage report |
+| `make setup` | Configure git hooks (run once after clone) |
 
 ## Project structure
 
@@ -123,6 +124,29 @@ To release a new version:
 2. Commit: `git commit -am "Bump version to X.Y.Z"`
 3. Tag: `git tag -a vX.Y.Z -m "vX.Y.Z — description"`
 4. Push: `git push origin main --tags`
+
+## Git hooks
+
+A pre-commit hook is provided in `.githooks/` that runs `go vet` and the
+full test suite (with coverage enforcement) before each commit. This catches
+failures locally before they reach CI.
+
+After cloning, activate the hooks:
+
+```bash
+make setup
+```
+
+This runs `git config core.hooksPath .githooks` to point git at the
+committed hooks directory.
+
+The pre-commit hook runs:
+
+1. `go vet ./...`
+2. `go test -race -coverprofile=... -covermode=atomic ./...`
+3. Coverage threshold check (>=99%)
+
+If any step fails, the commit is rejected.
 
 ## CI/CD
 
