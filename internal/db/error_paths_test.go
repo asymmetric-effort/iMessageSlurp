@@ -144,7 +144,7 @@ func createEmptySchemaDB(t *testing.T) string {
 
 	ddl := `
 	CREATE TABLE handle (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, country TEXT, service TEXT NOT NULL);
-	CREATE TABLE message (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, guid TEXT NOT NULL UNIQUE, text TEXT, handle_id INTEGER DEFAULT 0, service TEXT, date INTEGER DEFAULT 0, date_read INTEGER DEFAULT 0, date_delivered INTEGER DEFAULT 0, is_from_me INTEGER DEFAULT 0, cache_has_attachments INTEGER DEFAULT 0, associated_message_guid TEXT);
+	CREATE TABLE message (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, guid TEXT NOT NULL UNIQUE, text TEXT, handle_id INTEGER DEFAULT 0, service TEXT, date INTEGER DEFAULT 0, date_read INTEGER DEFAULT 0, date_delivered INTEGER DEFAULT 0, is_from_me INTEGER DEFAULT 0, cache_has_attachments INTEGER DEFAULT 0, associated_message_guid TEXT, attributedBody BLOB);
 	CREATE TABLE chat (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, guid TEXT NOT NULL UNIQUE, chat_identifier TEXT, display_name TEXT);
 	CREATE TABLE chat_message_join (chat_id INTEGER, message_id INTEGER, PRIMARY KEY (chat_id, message_id));
 	CREATE TABLE chat_handle_join (chat_id INTEGER, handle_id INTEGER, PRIMARY KEY (chat_id, handle_id));
@@ -168,7 +168,7 @@ func TestGetMessagesForHandle_UnresolvableHandle(t *testing.T) {
 
 	ddl := `
 	CREATE TABLE handle (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, country TEXT, service TEXT NOT NULL);
-	CREATE TABLE message (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, guid TEXT NOT NULL UNIQUE, text TEXT, handle_id INTEGER DEFAULT 0, service TEXT, date INTEGER DEFAULT 0, date_read INTEGER DEFAULT 0, date_delivered INTEGER DEFAULT 0, is_from_me INTEGER DEFAULT 0, cache_has_attachments INTEGER DEFAULT 0, associated_message_guid TEXT);
+	CREATE TABLE message (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, guid TEXT NOT NULL UNIQUE, text TEXT, handle_id INTEGER DEFAULT 0, service TEXT, date INTEGER DEFAULT 0, date_read INTEGER DEFAULT 0, date_delivered INTEGER DEFAULT 0, is_from_me INTEGER DEFAULT 0, cache_has_attachments INTEGER DEFAULT 0, associated_message_guid TEXT, attributedBody BLOB);
 	CREATE TABLE attachment (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, guid TEXT NOT NULL UNIQUE, filename TEXT, mime_type TEXT, transfer_name TEXT, total_bytes INTEGER DEFAULT 0, created_date INTEGER DEFAULT 0);
 	CREATE TABLE message_attachment_join (message_id INTEGER, attachment_id INTEGER, PRIMARY KEY (message_id, attachment_id));
 	`
@@ -277,7 +277,7 @@ func TestGetMessagesForHandle_ScanError(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Use a view with fewer columns than the query selects (11 columns expected)
-	sqlDB.Exec(`CREATE TABLE message_real (ROWID INTEGER PRIMARY KEY, guid TEXT, text TEXT, handle_id INTEGER, service TEXT, date INTEGER, date_read INTEGER, date_delivered INTEGER, is_from_me INTEGER, cache_has_attachments INTEGER, associated_message_guid TEXT)`)
+	sqlDB.Exec(`CREATE TABLE message_real (ROWID INTEGER PRIMARY KEY, guid TEXT, text TEXT, handle_id INTEGER, service TEXT, date INTEGER, date_read INTEGER, date_delivered INTEGER, is_from_me INTEGER, cache_has_attachments INTEGER, associated_message_guid TEXT, attributedBody BLOB)`)
 	sqlDB.Exec(`INSERT INTO message_real VALUES (1, 'g1', 'hi', 1, 'iMessage', 700000000000000000, 0, 0, 0, 0, NULL)`)
 	sqlDB.Exec(`CREATE VIEW message AS SELECT ROWID, guid FROM message_real`)
 	sqlDB.Exec(`CREATE TABLE handle (ROWID INTEGER PRIMARY KEY, id TEXT NOT NULL, service TEXT NOT NULL)`)
@@ -331,7 +331,7 @@ func TestGetMessagesForHandle_AttachmentQueryError(t *testing.T) {
 		t.Fatal(err)
 	}
 	sqlDB.Exec(`CREATE TABLE handle (ROWID INTEGER PRIMARY KEY, id TEXT NOT NULL, country TEXT, service TEXT NOT NULL)`)
-	sqlDB.Exec(`CREATE TABLE message (ROWID INTEGER PRIMARY KEY, guid TEXT NOT NULL UNIQUE, text TEXT, handle_id INTEGER DEFAULT 0, service TEXT, date INTEGER DEFAULT 0, date_read INTEGER DEFAULT 0, date_delivered INTEGER DEFAULT 0, is_from_me INTEGER DEFAULT 0, cache_has_attachments INTEGER DEFAULT 0, associated_message_guid TEXT)`)
+	sqlDB.Exec(`CREATE TABLE message (ROWID INTEGER PRIMARY KEY, guid TEXT NOT NULL UNIQUE, text TEXT, handle_id INTEGER DEFAULT 0, service TEXT, date INTEGER DEFAULT 0, date_read INTEGER DEFAULT 0, date_delivered INTEGER DEFAULT 0, is_from_me INTEGER DEFAULT 0, cache_has_attachments INTEGER DEFAULT 0, associated_message_guid TEXT, attributedBody BLOB)`)
 	// Attachment table with WRONG schema (missing columns)
 	sqlDB.Exec(`CREATE TABLE attachment (ROWID INTEGER PRIMARY KEY, guid TEXT)`)
 	sqlDB.Exec(`CREATE TABLE message_attachment_join (message_id INTEGER, attachment_id INTEGER)`)
@@ -411,7 +411,7 @@ func TestGetMessagesForHandle_RowsErr(t *testing.T) {
 		t.Fatal(err)
 	}
 	sqlDB.Exec(`CREATE TABLE handle (ROWID INTEGER PRIMARY KEY, id TEXT NOT NULL, service TEXT NOT NULL)`)
-	sqlDB.Exec(`CREATE TABLE message (ROWID INTEGER PRIMARY KEY, guid TEXT NOT NULL UNIQUE, text TEXT, handle_id INTEGER DEFAULT 0, service TEXT, date INTEGER DEFAULT 0, date_read INTEGER DEFAULT 0, date_delivered INTEGER DEFAULT 0, is_from_me INTEGER DEFAULT 0, cache_has_attachments INTEGER DEFAULT 0, associated_message_guid TEXT)`)
+	sqlDB.Exec(`CREATE TABLE message (ROWID INTEGER PRIMARY KEY, guid TEXT NOT NULL UNIQUE, text TEXT, handle_id INTEGER DEFAULT 0, service TEXT, date INTEGER DEFAULT 0, date_read INTEGER DEFAULT 0, date_delivered INTEGER DEFAULT 0, is_from_me INTEGER DEFAULT 0, cache_has_attachments INTEGER DEFAULT 0, associated_message_guid TEXT, attributedBody BLOB)`)
 	sqlDB.Exec(`CREATE TABLE attachment (ROWID INTEGER PRIMARY KEY, guid TEXT, filename TEXT, mime_type TEXT, transfer_name TEXT, total_bytes INTEGER, created_date INTEGER)`)
 	sqlDB.Exec(`CREATE TABLE message_attachment_join (message_id INTEGER, attachment_id INTEGER)`)
 	sqlDB.Exec(`INSERT INTO handle (ROWID, id, service) VALUES (1, '+1555', 'iMessage')`)

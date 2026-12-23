@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/asymmetric-effort/iMessageSlurp/internal/attachment"
@@ -248,11 +252,12 @@ func (e *Exporter) writeMessages(p *pdfCtx, messages []db.ExportMessage, manifes
 		p.cell(e.formatter.FormatSender(msg) + ":")
 		p.y += lineHeight
 
-		// Message text
+		// Message text — use DisplayText() which falls back to attributedBody
 		p.setFont("regular", 10)
 		p.setTextColor(0, 0, 0)
-		if msg.Text != nil {
-			e.writeMessageText(p, *msg.Text, xOffset)
+		displayText := msg.DisplayText()
+		if displayText != nil {
+			e.writeMessageText(p, *displayText, xOffset)
 		} else {
 			p.setXY(xOffset, p.y)
 			p.setTextColor(128, 128, 128)
@@ -319,7 +324,14 @@ func (e *Exporter) writeAttachment(p *pdfCtx, att db.Attachment, xOffset float64
 			info = attInfo
 			manifest.AddAttachment(attInfo.AbsolutePath, attInfo.SHA256, attInfo.SizeBytes)
 			if isEmbeddableImage(mimeType) {
-				imgData = data
+				if isHEIC(mimeType) {
+					converted, convErr := convertHEICToJPEG(attInfo.AbsolutePath)
+					if convErr == nil {
+						imgData = converted
+					}
+				} else {
+					imgData = data
+				}
 			}
 		} else {
 			info = attInfo
@@ -425,8 +437,9 @@ func (e *Exporter) writeManifestPage(p *pdfCtx, manifest *forensic.ExportManifes
 
 func (e *Exporter) estimateMessageHeight(msg db.ExportMessage) float64 {
 	h := lineHeight * 3 // timestamp + sender + guid
-	if msg.Text != nil {
-		lines := strings.Count(*msg.Text, "\n") + 1
+	displayText := msg.DisplayText()
+	if displayText != nil {
+		lines := strings.Count(*displayText, "\n") + 1
 		h += float64(lines) * lineHeight
 	} else {
 		h += lineHeight
@@ -437,11 +450,36 @@ func (e *Exporter) estimateMessageHeight(msg db.ExportMessage) float64 {
 
 func isEmbeddableImage(mimeType string) bool {
 	switch strings.ToLower(mimeType) {
-	case "image/jpeg", "image/jpg", "image/png":
+	case "image/jpeg", "image/jpg", "image/png", "image/gif":
 		return true
+	case "image/heic", "image/heif":
+		return true // will be converted via sips
 	default:
 		return false
 	}
+}
+
+func isHEIC(mimeType string) bool {
+	mt := strings.ToLower(mimeType)
+	return mt == "image/heic" || mt == "image/heif"
+}
+
+// convertHEICToJPEG uses macOS sips to convert HEIC to JPEG.
+// Returns the JPEG bytes, or an error if sips is unavailable.
+func convertHEICToJPEG(heicPath string) ([]byte, error) {
+	tmpDir, err := os.MkdirTemp("", "imessageslurp-heic-*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tmpDir)
+
+	jpegPath := filepath.Join(tmpDir, "converted.jpeg")
+	cmd := exec.Command("sips", "-s", "format", "jpeg", heicPath, "--out", jpegPath)
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("sips conversion failed: %w", err)
+	}
+
+	return os.ReadFile(jpegPath)
 }
 
 func minFloat(vals ...float64) float64 {

@@ -39,7 +39,8 @@ func createTestDB(t *testing.T) string {
 		date_delivered INTEGER DEFAULT 0,
 		is_from_me INTEGER DEFAULT 0,
 		cache_has_attachments INTEGER DEFAULT 0,
-		associated_message_guid TEXT
+		associated_message_guid TEXT,
+		attributedBody BLOB
 	);
 
 	CREATE TABLE chat (

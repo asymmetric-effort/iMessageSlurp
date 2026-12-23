@@ -45,8 +45,8 @@ func (f *Formatter) FormatMessageLine(msg db.ExportMessage) string {
 	ts := f.FormatTimestamp(msg.Date)
 	sender := f.FormatSender(msg)
 	text := "(no text)"
-	if msg.Text != nil {
-		text = *msg.Text
+	if dt := msg.DisplayText(); dt != nil {
+		text = *dt
 	}
 	return fmt.Sprintf("[%s] %s: %s", ts, sender, text)
 }

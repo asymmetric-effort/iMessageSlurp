@@ -192,7 +192,9 @@ func TestIsEmbeddableImage(t *testing.T) {
 		{"image/jpeg", true},
 		{"image/jpg", true},
 		{"image/png", true},
-		{"image/heic", false},
+		{"image/heic", true},
+		{"image/heif", true},
+		{"image/gif", true},
 		{"application/pdf", false},
 		{"", false},
 	}

@@ -37,6 +37,22 @@ type Message struct {
 	IsFromMe              int
 	CacheHasAttachments   int
 	AssociatedMessageGUID *string
+	AttributedBody        []byte // NSAttributedString typedstream blob
+}
+
+// DisplayText returns the message text, falling back to extracting
+// plain text from the attributedBody blob if text is NULL.
+func (m *Message) DisplayText() *string {
+	if m.Text != nil {
+		return m.Text
+	}
+	if len(m.AttributedBody) > 0 {
+		extracted := ExtractTextFromAttributedBody(m.AttributedBody)
+		if extracted != "" {
+			return &extracted
+		}
+	}
+	return nil
 }
 
 // Chat represents an iMessage conversation.

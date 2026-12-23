@@ -74,7 +74,8 @@ func (r *SQLiteReader) GetMessagesForHandle(handleRowID int64) ([]ExportMessage,
 	rows, err := r.db.Query(`
 		SELECT m.ROWID, m.guid, m.text, m.handle_id, m.service,
 		       m.date, m.date_read, m.date_delivered, m.is_from_me,
-		       m.cache_has_attachments, m.associated_message_guid
+		       m.cache_has_attachments, m.associated_message_guid,
+		       m.attributedBody
 		FROM message m
 		WHERE m.handle_id = ?
 		ORDER BY m.date ASC
@@ -91,6 +92,7 @@ func (r *SQLiteReader) GetMessagesForHandle(handleRowID int64) ([]ExportMessage,
 			&msg.RowID, &msg.GUID, &msg.Text, &msg.HandleID, &msg.Service,
 			&msg.Date, &msg.DateRead, &msg.DateDelivered, &msg.IsFromMe,
 			&msg.CacheHasAttachments, &msg.AssociatedMessageGUID,
+			&msg.AttributedBody,
 		); err != nil {
 			return nil, fmt.Errorf("scan message: %w", err)
 		}
