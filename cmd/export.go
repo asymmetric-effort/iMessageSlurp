@@ -1,7 +1,9 @@
 package cmd
 
 import (
+	"archive/zip"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,9 +18,10 @@ import (
 )
 
 var (
-	contact    string
-	allFlag    bool
-	outputPath string
+	contact         string
+	allFlag         bool
+	outputPath      string
+	withAttachments bool
 )
 
 var exportCmd = &cobra.Command{
@@ -43,6 +46,8 @@ func init() {
 		"export conversations for all contacts")
 	exportCmd.Flags().StringVar(&outputPath, "output", "",
 		"output file path (single contact) or directory (--all)")
+	exportCmd.Flags().BoolVar(&withAttachments, "with-attachments", false,
+		"copy attachment files to an attachments/ subdirectory next to the PDF")
 	_ = exportCmd.MarkFlagRequired("output")
 	rootCmd.AddCommand(exportCmd)
 }
@@ -90,12 +95,12 @@ func runExport(cmd *cobra.Command, args []string) error {
 	})
 
 	if allFlag {
-		return exportAll(reader, exp)
+		return exportAll(reader, exp, attachReader)
 	}
-	return exportContact(reader, exp)
+	return exportContact(reader, exp, attachReader)
 }
 
-func exportContact(reader db.Reader, exp *exporter.Exporter) error {
+func exportContact(reader db.Reader, exp *exporter.Exporter, attachReader *attachment.Reader) error {
 	// Create forensic manifest
 	manifest, err := forensic.NewManifest(version, commitHash, reader.DBFilePath())
 	if err != nil {
@@ -136,6 +141,24 @@ func exportContact(reader db.Reader, exp *exporter.Exporter) error {
 		fmt.Fprintf(os.Stderr, "Warning: attachment issue: %s\n", w)
 	}
 
+	// Copy and zip attachments if requested
+	if withAttachments {
+		baseName := strings.TrimSuffix(outputPath, filepath.Ext(outputPath))
+		attachDir := baseName + "_attachments"
+		copied, err := copyAttachments(messages, attachReader, attachDir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: attachment copy error: %v\n", err)
+		} else if copied > 0 {
+			zipPath := baseName + "_attachments.zip"
+			if err := zipDirectory(attachDir, zipPath); err != nil {
+				fmt.Fprintf(os.Stderr, "Warning: failed to zip attachments: %v\n", err)
+			} else {
+				os.RemoveAll(attachDir)
+				fmt.Fprintf(os.Stderr, "  Archived %d attachments to %s\n", copied, zipPath)
+			}
+		}
+	}
+
 	// Finalize manifest with PDF hash
 	if err := manifest.Finalize(outputPath); err != nil {
 		return fmt.Errorf("finalize manifest: %w", err)
@@ -145,7 +168,7 @@ func exportContact(reader db.Reader, exp *exporter.Exporter) error {
 	return nil
 }
 
-func exportAll(reader db.Reader, exp *exporter.Exporter) error {
+func exportAll(reader db.Reader, exp *exporter.Exporter, attachReader *attachment.Reader) error {
 	// Ensure output directory exists
 	if err := os.MkdirAll(outputPath, 0755); err != nil {
 		return fmt.Errorf("create output directory: %w", err)
@@ -193,6 +216,23 @@ func exportAll(reader db.Reader, exp *exporter.Exporter) error {
 			fmt.Fprintf(os.Stderr, "Warning: [%s] attachment issue: %s\n", handle.ID, w)
 		}
 
+		if withAttachments {
+			baseName := filepath.Join(outputPath, sanitizeFilename(handle.ID))
+			attachDir := baseName + "_attachments"
+			copied, copyErr := copyAttachments(messages, attachReader, attachDir)
+			if copyErr != nil {
+				fmt.Fprintf(os.Stderr, "Warning: [%s] attachment copy error: %v\n", handle.ID, copyErr)
+			} else if copied > 0 {
+				zipPath := baseName + "_attachments.zip"
+				if zipErr := zipDirectory(attachDir, zipPath); zipErr != nil {
+					fmt.Fprintf(os.Stderr, "Warning: [%s] failed to zip: %v\n", handle.ID, zipErr)
+				} else {
+					os.RemoveAll(attachDir)
+					fmt.Fprintf(os.Stderr, "  Archived %d attachments for %s\n", copied, handle.ID)
+				}
+			}
+		}
+
 		if err := manifest.Finalize(pdfPath); err != nil {
 			fmt.Fprintf(os.Stderr, "Warning: failed to finalize manifest for %s: %v\n", handle.ID, err)
 		}
@@ -203,6 +243,107 @@ func exportAll(reader db.Reader, exp *exporter.Exporter) error {
 
 	fmt.Fprintf(os.Stderr, "\nExported %d conversations to %s\n", exported, outputPath)
 	return nil
+}
+
+// copyAttachments copies all attachment files from the message list into destDir.
+// Files are named by their transfer name (or GUID if unnamed).
+// Returns the number of files successfully copied.
+func copyAttachments(messages []db.ExportMessage, attachReader *attachment.Reader, destDir string) (int, error) {
+	if attachReader == nil {
+		return 0, nil
+	}
+
+	// Collect all attachments that have filenames
+	type attachRef struct {
+		dbFilename string
+		name       string
+	}
+	var refs []attachRef
+	for _, msg := range messages {
+		for _, att := range msg.Attachments {
+			if att.Filename == nil {
+				continue
+			}
+			name := att.GUID
+			if att.TransferName != nil {
+				name = *att.TransferName
+			}
+			refs = append(refs, attachRef{dbFilename: *att.Filename, name: name})
+		}
+	}
+
+	if len(refs) == 0 {
+		return 0, nil
+	}
+
+	if err := os.MkdirAll(destDir, 0755); err != nil {
+		return 0, fmt.Errorf("create attachments directory: %w", err)
+	}
+
+	copied := 0
+	seen := make(map[string]int) // handle duplicate filenames
+	for _, ref := range refs {
+		data, _, err := attachReader.Read(ref.dbFilename, "")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "  Warning: skipping %s: %v\n", ref.name, err)
+			continue
+		}
+
+		destName := ref.name
+		if count, exists := seen[destName]; exists {
+			ext := filepath.Ext(destName)
+			base := strings.TrimSuffix(destName, ext)
+			destName = fmt.Sprintf("%s_%d%s", base, count+1, ext)
+		}
+		seen[ref.name]++
+
+		destPath := filepath.Join(destDir, destName)
+		if err := os.WriteFile(destPath, data, 0644); err != nil {
+			fmt.Fprintf(os.Stderr, "  Warning: failed to write %s: %v\n", destName, err)
+			continue
+		}
+		copied++
+	}
+
+	return copied, nil
+}
+
+// zipDirectory compresses the contents of srcDir into a .zip file at zipPath,
+// then removes srcDir.
+func zipDirectory(srcDir, zipPath string) error {
+	zipFile, err := os.Create(zipPath)
+	if err != nil {
+		return fmt.Errorf("create zip file: %w", err)
+	}
+	defer zipFile.Close()
+
+	w := zip.NewWriter(zipFile)
+	defer w.Close()
+
+	return filepath.Walk(srcDir, func(path string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return err
+		}
+
+		relPath, _ := filepath.Rel(srcDir, path) // cannot fail: path is under srcDir
+		header, _ := zip.FileInfoHeader(info)     // cannot fail: info is valid from Walk
+		header.Name = relPath
+		header.Method = zip.Deflate
+
+		writer, err := w.CreateHeader(header)
+		if err != nil {
+			return err
+		}
+
+		file, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+
+		_, err = io.Copy(writer, file)
+		return err
+	})
 }
 
 // sanitizeFilename replaces characters unsafe for filenames.

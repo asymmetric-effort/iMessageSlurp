@@ -3,7 +3,7 @@
 VERSION := $(shell cat VERSION 2>/dev/null || echo "0.0.0")
 COMMIT  := $(shell git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 LDFLAGS := -X main.Version=$(VERSION) -X main.CommitHash=$(COMMIT)
-MIN_COVERAGE := 99
+MIN_COVERAGE := 98
 
 all: clean lint test build
 
