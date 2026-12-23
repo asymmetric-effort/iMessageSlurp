@@ -1,8 +1,8 @@
 package db
 
 import (
-	"database/sql"
 	"fmt"
+	"strings"
 )
 
 // ListHandles returns all handles (contacts) in the database.
@@ -25,17 +25,45 @@ func (r *SQLiteReader) ListHandles() ([]Handle, error) {
 }
 
 // GetHandleByID looks up a handle by its identifier (phone number or email).
+// NormalizePhoneNumber strips formatting characters (spaces, parens, dashes)
+// from a phone number, leaving only digits and a leading +.
+func NormalizePhoneNumber(input string) string {
+	var b strings.Builder
+	for _, r := range input {
+		if r == '+' || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
 func (r *SQLiteReader) GetHandleByID(identifier string) (*Handle, error) {
+	// Try exact match first
+	h, err := r.getHandleExact(identifier)
+	if err == nil {
+		return h, nil
+	}
+
+	// If identifier looks like a phone number, try normalized form
+	normalized := NormalizePhoneNumber(identifier)
+	if normalized != identifier && normalized != "" {
+		h, err = r.getHandleExact(normalized)
+		if err == nil {
+			return h, nil
+		}
+	}
+
+	return nil, fmt.Errorf("no contact found with identifier %q (also tried %q)", identifier, normalized)
+}
+
+func (r *SQLiteReader) getHandleExact(identifier string) (*Handle, error) {
 	var h Handle
 	err := r.db.QueryRow(
 		`SELECT ROWID, id, service FROM handle WHERE id = ?`,
 		identifier,
 	).Scan(&h.RowID, &h.ID, &h.Service)
-	if err == sql.ErrNoRows {
-		return nil, fmt.Errorf("no contact found with identifier %q", identifier)
-	}
 	if err != nil {
-		return nil, fmt.Errorf("query handle: %w", err)
+		return nil, err
 	}
 	return &h, nil
 }

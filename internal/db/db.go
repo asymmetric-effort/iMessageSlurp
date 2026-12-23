@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"strings"
 
 	_ "modernc.org/sqlite" // SQLite driver registration
 )
@@ -47,12 +48,12 @@ func Open(path string) (*SQLiteReader, error) {
 
 	if err := configureDB(sqlDB); err != nil {
 		sqlDB.Close()
-		return nil, err
+		return nil, wrapDBError(path, err)
 	}
 
 	if err := sqlDB.Ping(); err != nil {
 		sqlDB.Close()
-		return nil, fmt.Errorf("failed to connect to database: %w", err)
+		return nil, wrapDBError(path, err)
 	}
 
 	return &SQLiteReader{
@@ -71,9 +72,32 @@ func checkFileAccess(path string) error {
 		return fmt.Errorf("database not found at %s (you may need to grant Full Disk Access in System Settings > Privacy & Security)", path)
 	}
 	if os.IsPermission(err) {
-		return fmt.Errorf("permission denied for %s (grant Full Disk Access in System Settings > Privacy & Security > Full Disk Access)", path)
+		return fullDiskAccessError(path)
 	}
 	return fmt.Errorf("cannot access database: %w", err)
+}
+
+// wrapDBError checks for common SQLite access errors and provides
+// user-friendly messages, particularly for macOS Full Disk Access issues.
+func wrapDBError(path string, err error) error {
+	msg := err.Error()
+	if strings.Contains(msg, "unable to open database file") ||
+		strings.Contains(msg, "not authorized") ||
+		strings.Contains(msg, "readonly database") {
+		return fullDiskAccessError(path)
+	}
+	return fmt.Errorf("database error: %w", err)
+}
+
+// fullDiskAccessError returns a clear error message directing the user
+// to grant Full Disk Access.
+func fullDiskAccessError(path string) error {
+	return fmt.Errorf(
+		"cannot read %s — Full Disk Access required.\n\n"+
+			"Grant access in: System Settings > Privacy & Security > Full Disk Access\n"+
+			"Add this application, then re-run the export.",
+		path,
+	)
 }
 
 // configurePragmas sets the read-only and journaling pragmas.
