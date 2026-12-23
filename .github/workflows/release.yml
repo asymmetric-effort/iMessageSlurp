@@ -1,0 +1,41 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+
+      - name: Verify tag matches VERSION file
+        run: |
+          FILE_VERSION="v$(cat VERSION | tr -d '[:space:]')"
+          if [ "${GITHUB_REF_NAME}" != "${FILE_VERSION}" ]; then
+            echo "FAIL: tag ${GITHUB_REF_NAME} does not match VERSION file ${FILE_VERSION}"
+            exit 1
+          fi
+
+      - name: Run tests
+        run: make test
+
+      - name: Build
+        run: make build
+
+      - name: Create GitHub Release
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            build/darwin,arm64/iMessageSlurp \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
