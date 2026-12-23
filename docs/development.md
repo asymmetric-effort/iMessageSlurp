@@ -92,7 +92,7 @@ Several package-level variables are overridable in tests:
 |----------|----------|-----------|-------------|
 | Unit | `*_test.go` in each package | none | Test individual functions in isolation |
 | Integration | `cmd/export_integration_test.go` | none | Test export with real SQLite databases |
-| Mock | `cmd/export_mock_test.go`, `db/queries_mock_test.go` | none | Test error paths via go-sqlmock and mock readers |
+| Mock | `cmd/export_mock_test.go`, `db/queries_mock_test.go` | none | Error paths via go-sqlmock |
 | E2E | `tests/e2e/export_test.go` | `e2e` | Build binary, run CLI, verify output |
 
 ### Running tests
