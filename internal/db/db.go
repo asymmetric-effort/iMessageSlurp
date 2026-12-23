@@ -114,15 +114,13 @@ func fullDiskAccessError(path string) error {
 	)
 }
 
-// configurePragmas sets the read-only and journaling pragmas.
+// configurePragmas sets read-only pragmas for forensic integrity.
+// Note: journal_mode is NOT changed because the database may be actively
+// open by Messages.app with WAL journaling, and changing it would require
+// an exclusive lock (SQLITE_BUSY).
 func configurePragmas(sqlDB *sql.DB) error {
-	for _, pragma := range []string{
-		"PRAGMA query_only = ON",
-		"PRAGMA journal_mode = OFF",
-	} {
-		if _, err := sqlDB.Exec(pragma); err != nil {
-			return fmt.Errorf("failed to set pragma %q: %w", pragma, err)
-		}
+	if _, err := sqlDB.Exec("PRAGMA query_only = ON"); err != nil {
+		return fmt.Errorf("failed to set pragma: %w", err)
 	}
 	return nil
 }
