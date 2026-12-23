@@ -22,13 +22,13 @@ func TestOpen_ReadOnlyMode(t *testing.T) {
 	}
 }
 
-func TestOpen_ErrorMessageContainsFullDiskAccess(t *testing.T) {
+func TestOpen_NotFoundMessage(t *testing.T) {
 	_, err := Open("/nonexistent/chat.db")
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	if !strings.Contains(err.Error(), "Full Disk Access") {
-		t.Errorf("error message should mention Full Disk Access, got: %s", err.Error())
+	if !strings.Contains(err.Error(), "not found") {
+		t.Errorf("error should mention 'not found', got: %s", err.Error())
 	}
 }
 
@@ -65,6 +65,32 @@ func TestOpen_GenericStatError(t *testing.T) {
 	_, err := Open(dbFile)
 	if err == nil {
 		t.Fatal("expected error")
+	}
+}
+
+func TestCheckFileAccess_IsDirectory(t *testing.T) {
+	dir := t.TempDir()
+	err := checkFileAccess(dir)
+	if err == nil {
+		t.Fatal("expected error for directory")
+	}
+	if !strings.Contains(err.Error(), "directory") {
+		t.Errorf("error should mention directory, got: %s", err.Error())
+	}
+}
+
+func TestCheckFileAccess_OpenDenied(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "test.db")
+	os.WriteFile(path, []byte("data"), 0000)
+	defer os.Chmod(path, 0644)
+
+	err := checkFileAccess(path)
+	if err == nil {
+		t.Fatal("expected error for unreadable file")
+	}
+	if !strings.Contains(err.Error(), "Full Disk Access") {
+		t.Errorf("error should mention Full Disk Access, got: %s", err.Error())
 	}
 }
 

@@ -62,19 +62,31 @@ func Open(path string) (*SQLiteReader, error) {
 	}, nil
 }
 
-// checkFileAccess verifies the database file is accessible.
+// checkFileAccess verifies the database file is actually readable.
+// On macOS, os.Stat may succeed on TCC-protected paths even when
+// os.Open will be denied, so we must attempt a real open.
 func checkFileAccess(path string) error {
-	_, err := os.Stat(path)
-	if err == nil {
-		return nil
+	fi, err := os.Stat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Errorf("database not found at %s", path)
+		}
+		if os.IsPermission(err) {
+			return fullDiskAccessError(path)
+		}
+		return fmt.Errorf("cannot access database: %w", err)
 	}
-	if os.IsNotExist(err) {
-		return fmt.Errorf("database not found at %s (you may need to grant Full Disk Access in System Settings > Privacy & Security)", path)
+	if fi.IsDir() {
+		return fmt.Errorf("%s is a directory, not a database file", path)
 	}
-	if os.IsPermission(err) {
+
+	// Attempt a real open — this is the actual TCC check on macOS.
+	f, err := os.Open(path)
+	if err != nil {
 		return fullDiskAccessError(path)
 	}
-	return fmt.Errorf("cannot access database: %w", err)
+	f.Close()
+	return nil
 }
 
 // wrapDBError checks for common SQLite access errors and provides
@@ -94,8 +106,10 @@ func wrapDBError(path string, err error) error {
 func fullDiskAccessError(path string) error {
 	return fmt.Errorf(
 		"cannot read %s — Full Disk Access required.\n\n"+
-			"Grant access in: System Settings > Privacy & Security > Full Disk Access\n"+
-			"Add this application, then re-run the export.",
+			"  1. Open System Settings > Privacy & Security > Full Disk Access\n"+
+			"  2. Add your terminal app (Terminal.app, iTerm2, etc.)\n"+
+			"  3. If running a standalone binary, also add the iMessageSlurp binary\n"+
+			"  4. Restart your terminal and re-run the export",
 		path,
 	)
 }
