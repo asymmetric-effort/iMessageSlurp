@@ -13,7 +13,7 @@ clean:
 lint:
 	go vet ./...
 	markdownlint-cli2 "**/*.md" "#node_modules"
-	checkmake Makefile
+	checkmake --config=.checkmake.ini Makefile
 
 test:
 	go test -v -race -coverprofile=coverage.out -covermode=atomic ./...
