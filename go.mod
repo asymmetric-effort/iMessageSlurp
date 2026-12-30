@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/DATA-DOG/go-sqlmock v1.5.2
-	github.com/signintech/gopdf v0.40.0
+	github.com/signintech/gopdf v0.41.0
 	github.com/spf13/cobra v1.10.2
 	modernc.org/sqlite v1.64.0
 )
